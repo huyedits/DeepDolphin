@@ -127,6 +127,10 @@ is a faithful plan-copier (oracle plan-copy 1.000). Length extrapolation to
 11–14 fails (per-sample exact trajectory 0.039) — an open problem, not a solved
 one. Full per-length and plan-variant results are in the model card.
 
+**Speed** (MI300X, `bench_speed.py`): **138.8 ms/chain at batch 1 → 1.2 ms/chain
+at batch 128 (850.7 chains/s)**. Decode dominates (90 of ~172 ms at batch 32);
+peak VRAM **0.33 GiB** — the model is tiny and latency-bound, not compute-bound.
+
 ## Framework benchmark
 
 Orchestration scaling from the terminal (`python tools/bench_orchestrator.py`):
