@@ -24,6 +24,7 @@ from .chat import ChatService
 from .dart_tool import DARTTool
 from .qwen import EngineNotAvailable, QwenEngine
 from .settings import AppSettings
+from ..learning.store import LearningStore
 
 STATIC = Path(__file__).parent / "static"
 _STATE: dict | None = None
@@ -36,8 +37,9 @@ def get_state() -> dict:
         db = open_db(s.db_url)
         qwen = QwenEngine(s)
         dart = DARTTool(s.resolve_dart_dir(), device="cuda" if s.device == "auto" else s.device)
-        _STATE = {"settings": s, "db": db, "qwen": qwen, "dart": dart,
-                  "chat": ChatService(s, db, qwen, dart)}
+        learning = LearningStore(db)
+        _STATE = {"settings": s, "db": db, "qwen": qwen, "dart": dart, "learning": learning,
+                  "chat": ChatService(s, db, qwen, dart, learning)}
     return _STATE
 
 
@@ -70,6 +72,26 @@ class SettingsIn(BaseModel):
     max_new_tokens: int | None = None
     temperature: float | None = None
     thinking: bool | None = None
+
+
+class FeedbackIn(BaseModel):
+    conversation_id: str | None = None
+    experience_id: str | None = None
+    label: str
+    text: str | None = None
+
+
+class MemoryIn(BaseModel):
+    kind: str
+    content: str
+    source: str = "user"
+    confidence: float = 1.0
+    approved: bool = True
+
+
+class MemoryPatch(BaseModel):
+    content: str | None = None
+    approved: bool | None = None
 
 
 def create_app() -> FastAPI:
@@ -153,6 +175,58 @@ def create_app() -> FastAPI:
             return {"ok": True, **st["qwen"].metadata()}
         except EngineNotAvailable as e:
             return {"ok": False, "error": str(e)}
+
+    # -- learning ------------------------------------------------------------
+    @app.get("/api/learning/status")
+    def learning_status():
+        st = get_state()
+        return st["learning"].stats()
+
+    @app.post("/api/feedback")
+    def feedback(body: FeedbackIn):
+        st = get_state()
+        lstore: LearningStore = st["learning"]
+        eid = body.experience_id
+        if not eid and body.conversation_id:
+            row = st["db"].query_one(
+                "SELECT id FROM experiences WHERE conversation_id=? ORDER BY created_at DESC LIMIT 1",
+                (body.conversation_id,))
+            eid = row["id"] if row else None
+        if not eid:
+            raise HTTPException(404, "no experience to attach feedback to")
+        lstore.add_feedback(eid, body.label, body.text)
+        return {"ok": True, "experience_id": eid}
+
+    @app.post("/api/conversations/{cid}/exclude")
+    def exclude(cid: str):
+        get_state()["learning"].set_excluded(conversation_id=cid, excluded=True)
+        return {"ok": True, "excluded": True}
+
+    @app.post("/api/conversations/{cid}/include")
+    def include(cid: str):
+        get_state()["learning"].set_excluded(conversation_id=cid, excluded=False)
+        return {"ok": True, "excluded": False}
+
+    @app.get("/api/memory")
+    def memory_list(kind: str | None = None, query: str | None = None):
+        lstore: LearningStore = get_state()["learning"]
+        rows = lstore.search_memory(query, 10) if query else lstore.list_memory(kind)
+        return rows
+
+    @app.post("/api/memory")
+    def memory_add(body: MemoryIn):
+        return get_state()["learning"].add_memory(body.kind, body.content, body.source,
+                                                  body.confidence, body.approved)
+
+    @app.patch("/api/memory/{mid}")
+    def memory_patch(mid: str, body: MemoryPatch):
+        get_state()["learning"].update_memory(mid, body.content, body.approved)
+        return {"ok": True}
+
+    @app.delete("/api/memory/{mid}")
+    def memory_delete(mid: str):
+        get_state()["learning"].delete_memory(mid)
+        return {"ok": True}
 
     return app
 

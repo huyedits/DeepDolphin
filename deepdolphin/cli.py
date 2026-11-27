@@ -217,6 +217,115 @@ def cmd_data(args) -> int:
     return 2
 
 
+def cmd_learn(args) -> int:
+    from .app.settings import AppSettings
+    from .data.store import DatasetStore
+    from .db import open_db
+    from .learning.store import LearningStore
+    s = AppSettings.load(args.config)
+    db = open_db(s.db_url)
+    lstore = LearningStore(db)
+    root = os.getenv("DEEPDOLPHIN_DATA", str(Path.home() / ".deepdolphin" / "data"))
+    dstore = DatasetStore(root)
+    work = os.getenv("DEEPDOLPHIN_WORKDIR", str(Path.home() / ".deepdolphin" / "work"))
+    Path(work).mkdir(parents=True, exist_ok=True)
+
+    if args.action == "status":
+        print(json.dumps({"learning": lstore.stats(), "dataset": dstore.stats(),
+                          "hardware": _hardware()}, indent=2)); return 0
+    if args.action == "experiences":
+        rows = lstore.list_experiences(include_excluded=args.include_excluded)
+        print(json.dumps(rows, indent=2, default=str)); return 0
+    if args.action == "exclude":
+        lstore.set_excluded(conversation_id=args.conversation, experience_id=args.experience,
+                            excluded=not args.include)
+        print("updated"); return 0
+    if args.action == "prune":
+        lstore.prune(args.days); print("pruned"); return 0
+    if args.action == "feedback":
+        lstore.add_feedback(args.experience, args.label, args.text); print("recorded"); return 0
+    if args.action == "memory":
+        if args.mem_action == "add":
+            print(json.dumps(lstore.add_memory(args.kind, args.content, args.source,
+                                              args.confidence, not args.unapproved), indent=2))
+            return 0
+        if args.mem_action == "list":
+            print(json.dumps(lstore.list_memory(args.kind), indent=2, default=str)); return 0
+        if args.mem_action == "search":
+            print(json.dumps(lstore.search_memory(args.query, args.k), indent=2, default=str)); return 0
+        if args.mem_action == "delete":
+            lstore.delete_memory(args.id); print("deleted"); return 0
+        if args.mem_action == "approve":
+            lstore.update_memory(args.id, approved=True); print("approved"); return 0
+        return 2
+    if args.action == "dataset":
+        from .learning.dataset import build_from_experiences
+        print(json.dumps(build_from_experiences(lstore, dstore), indent=2)); return 0
+    if args.action == "train":
+        from .learning import evaluation, promotion, trainers
+        suite = evaluation.protected_suite(str(Path(work) / "protected" / "regression.json"))
+        dstore.set_protected([t["question"] for t in suite])   # keep regression out of training
+        examples = dstore.accepted_examples()
+        try:
+            reg = trainers.registry(s.resolve_dart_dir(), s.qwen_model, s.qwen_revision)
+        except Exception as e:  # noqa: BLE001
+            print(f"DART runtime unavailable: {e}"); return 1
+        trainer = reg[args.component]
+        res = trainer.train(examples, out_dir=work, steps=args.steps, batch=args.batch,
+                            lr=args.lr, seed=args.seed)
+        if not res.ok:
+            print(json.dumps({"ok": False, "error": res.error}, indent=2)); return 1
+        cand = lstore.create_candidate(args.component, None, res.candidate_path,
+                                       dstore.current_version(), res.config)
+        if args.component == "dart_decoder":
+            stable = promotion.current_stable(work, args.component)
+            ev = evaluation.run_evaluation(s.resolve_dart_dir(), res.candidate_path, stable, suite,
+                                           threshold=args.threshold)
+            lstore.update_candidate(cand["id"], metrics=ev, status="evaluated")
+        else:
+            ev = {"passed": None, "note": "automatic evaluation not implemented for this component; "
+                                         "manual evaluation required before promotion"}
+            lstore.update_candidate(cand["id"], metrics=ev, status="trained")
+        lstore.record_experiment(cand["id"], dstore.current_version(), res.config,
+                                 _hardware(), res.seconds, ev, "pending approval")
+        print(json.dumps({"candidate_id": cand["id"], "component": args.component,
+                          "seconds": res.seconds, "evaluation": ev}, indent=2))
+        return 0
+    if args.action == "evaluate":
+        from .learning import evaluation
+        suite = evaluation.protected_suite(str(Path(work) / "protected" / "regression.json"))
+        cand = lstore.get_candidate(args.candidate)
+        if not cand:
+            print("candidate not found"); return 2
+        ev = evaluation.run_evaluation(s.resolve_dart_dir(), cand["candidate_path"], None, suite,
+                                       threshold=args.threshold)
+        lstore.update_candidate(args.candidate, metrics=ev, status="evaluated")
+        print(json.dumps(ev, indent=2)); return 0
+    if args.action == "promote":
+        from .learning import promotion
+        out = promotion.promote(lstore, work, args.candidate, approve=args.approve)
+        print(json.dumps(out, indent=2)); return 0 if out["ok"] else 1
+    if args.action == "rollback":
+        from .learning import promotion
+        print(json.dumps(promotion.rollback(lstore, work, args.component), indent=2)); return 0
+    if args.action == "schedule":
+        from .learning import scheduler
+        cfg = {"policy": args.policy, "n": args.n, "hours": args.hours, "target": args.target}
+        print(json.dumps(scheduler.recommend(lstore, cfg), indent=2, default=str)); return 0
+    return 2
+
+
+def _hardware() -> dict:
+    try:
+        import torch
+        if torch.cuda.is_available():
+            free, total = torch.cuda.mem_get_info()
+            return {"gpu": torch.cuda.get_device_name(0), "vram_total_gib": round(total / 2**30, 1)}
+    except Exception:
+        pass
+    return {"gpu": None}
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="deepdolphin", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -263,6 +372,34 @@ def main(argv=None) -> int:
     da = dsub.add_parser("approve"); da.add_argument("--cycle-id", required=True)
     da.add_argument("--out", default="cycle_reports")
 
+    ln = sub.add_parser("learn")
+    ln.add_argument("--config")
+    lsub = ln.add_subparsers(dest="action", required=True)
+    lsub.add_parser("status")
+    le = lsub.add_parser("experiences"); le.add_argument("--include-excluded", action="store_true")
+    lx = lsub.add_parser("exclude"); lx.add_argument("--conversation"); lx.add_argument("--experience")
+    lx.add_argument("--include", action="store_true")
+    lp = lsub.add_parser("prune"); lp.add_argument("--days", type=int, default=30)
+    lf = lsub.add_parser("feedback"); lf.add_argument("--experience", required=True)
+    lf.add_argument("--label", required=True); lf.add_argument("--text", default=None)
+    lm = lsub.add_parser("memory"); lm.add_argument("mem_action", choices=["add", "list", "search", "delete", "approve"])
+    lm.add_argument("--kind"); lm.add_argument("--content"); lm.add_argument("--source", default="user")
+    lm.add_argument("--confidence", type=float, default=1.0); lm.add_argument("--unapproved", action="store_true")
+    lm.add_argument("--query"); lm.add_argument("--k", type=int, default=5); lm.add_argument("--id")
+    lsub.add_parser("dataset")
+    lt = lsub.add_parser("train"); lt.add_argument("--component", required=True)
+    lt.add_argument("--steps", type=int, default=300); lt.add_argument("--batch", type=int, default=32)
+    lt.add_argument("--lr", type=float, default=2e-4); lt.add_argument("--seed", type=int, default=0)
+    lt.add_argument("--threshold", type=float, default=0.05)
+    le2 = lsub.add_parser("evaluate"); le2.add_argument("--candidate", required=True)
+    le2.add_argument("--threshold", type=float, default=0.05)
+    lpr = lsub.add_parser("promote"); lpr.add_argument("--candidate", required=True)
+    lpr.add_argument("--approve", action="store_true")
+    lrb = lsub.add_parser("rollback"); lrb.add_argument("--component", required=True)
+    ls = lsub.add_parser("schedule"); ls.add_argument("--policy", choices=["manual", "n_examples", "interval", "gap"], default="manual")
+    ls.add_argument("--n", type=int, default=50); ls.add_argument("--hours", type=float, default=24)
+    ls.add_argument("--target", type=float, default=0.9)
+
     args = p.parse_args(argv)
     if args.cmd == "init":
         st = Settings(); st.ensure_dirs(); db = open_db(st.db_url); print(f"initialized {st.db_url}"); db.close(); return 0
@@ -295,6 +432,8 @@ def main(argv=None) -> int:
         return cmd_tbench(args)
     if args.cmd == "data":
         return cmd_data(args)
+    if args.cmd == "learn":
+        return cmd_learn(args)
     return 2
 
 

@@ -30,11 +30,22 @@ Rules:
 
 
 class ChatService:
-    def __init__(self, settings, db, qwen, dart):
+    def __init__(self, settings, db, qwen, dart, learning=None):
         self.s = settings
         self.db = db
         self.qwen = qwen
         self.dart = dart
+        self.learning = learning
+
+    def _memory_context(self, user_text: str) -> str:
+        if not self.learning:
+            return ""
+        hits = [m for m in self.learning.search_memory(user_text, k=3) if m.get("approved")]
+        if not hits:
+            return ""
+        lines = "\n".join(f"- [{m['kind']}] {m['content']} (source: {m['source']})" for m in hits)
+        return ("\n\nPersistent memory (user-approved/verified; separate from model knowledge, "
+                "cite it as memory if used):\n" + lines)
 
     # -- metadata ------------------------------------------------------------
     def identity(self) -> dict:
@@ -81,7 +92,7 @@ class ChatService:
     # -- response ------------------------------------------------------------
     def build_messages(self, cid: str, user_text: str, mode: str, route: dict, dart_out: dict | None):
         # Qwen's chat template requires exactly one system message at the start.
-        system = self._system_prompt()
+        system = self._system_prompt() + self._memory_context(user_text)
         if dart_out is not None:
             system += ("\n\nDART v1.0.0 produced this authoritative structured result: "
                        + json.dumps(dart_out) +
@@ -90,6 +101,29 @@ class ChatService:
         msgs += self.history(cid)
         msgs.append({"role": "user", "content": user_text})
         return msgs
+
+    def _record_experience(self, cid, task, mode, route, dart_out, response, latency, error=None):
+        if not self.learning:
+            return
+        try:
+            from ..data import domains
+            verified = method = None
+            category, task_json = "general", None
+            if dart_out and route.get("task"):
+                sol = domains.solve_arithmetic(route["task"])
+                verified = (dart_out.get("final") == sol["final"])
+                method = "deterministic_oracle"
+                category, task_json = "arithmetic_chain", route["task"]
+            self.learning.record_experience(
+                conversation_id=cid, task=task, task_json=task_json, category=category,
+                mode=mode, engine=("qwen+dart" if dart_out else "qwen"),
+                model_version=self.qwen.metadata().get("model_id"),
+                dart_used=dart_out is not None, dart_output=dart_out, response=response,
+                verified=verified, verification_method=method,
+                compute={"streamed": True}, latency_ms=latency,
+                failure_class=("engine_error" if error else None))
+        except Exception:
+            pass
 
     def respond_stream(self, cid: str, user_text: str, mode: str = "augmented") -> Iterator[dict]:
         t0 = time.monotonic()
@@ -115,6 +149,8 @@ class ChatService:
             meta = {"mode": mode, "dart_used": dart_out is not None, "dart_output": dart_out,
                     "route": route, "error": f"{type(e).__name__}: {e}"}
             self._save(cid, "assistant", "".join(parts), meta)
+            self._record_experience(cid, user_text, mode, route, dart_out, "".join(parts),
+                                    meta["latency_ms"], error=meta["error"])
             yield {"type": "error", "error": meta["error"]}
             return
         text = "".join(parts)
@@ -122,6 +158,7 @@ class ChatService:
         meta = {"mode": mode, "dart_used": dart_out is not None, "dart_output": dart_out,
                 "route": route, "latency_ms": latency}
         self._save(cid, "assistant", text, meta)
+        self._record_experience(cid, user_text, mode, route, dart_out, text, latency)
         yield {"type": "done", **meta, "text": text}
 
     # -- non-streaming (benchmarks) -----------------------------------------

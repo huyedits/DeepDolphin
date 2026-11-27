@@ -204,3 +204,21 @@ deepdolphin data stats
 
 See [docs/DATA.md](docs/DATA.md). No reasoning improvement is claimed; the training
 step demonstrates the reproducible data→train loop only.
+
+## Continual learning
+
+Experiences → verified examples → component training → evaluation gate →
+explicit promotion/rollback. Memory is a separate, inspectable subsystem, and the
+regression suite guards against forgetting and cost regressions.
+
+```bash
+deepdolphin learn status
+deepdolphin learn dataset
+deepdolphin learn train --component dart_decoder --steps 300
+deepdolphin learn promote --candidate <id> --approve
+deepdolphin learn rollback --component dart_decoder
+deepdolphin learn schedule --policy n_examples --n 50
+```
+
+See [docs/LEARNING.md](docs/LEARNING.md). Promotion is never automatic, and no
+reasoning improvement is claimed without held-out evaluation.

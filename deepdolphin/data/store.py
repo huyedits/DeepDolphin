@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-SOURCES = ["qwen", "dart", "human", "external", "rejected", "disputed"]
+SOURCES = ["qwen", "dart", "experience", "human", "external", "rejected", "disputed"]
 
 
 def utcnow() -> str:
@@ -88,7 +88,7 @@ class DatasetStore:
     # -- dedup index ---------------------------------------------------------
     def _load_index(self):
         self._index = []
-        for src in ("qwen", "dart", "human", "external"):
+        for src in ("qwen", "dart", "experience", "human", "external"):
             for f in sorted((self.datasets / src).glob("v*.jsonl")):
                 for line in f.read_text().splitlines():
                     try:
@@ -169,7 +169,7 @@ class DatasetStore:
         (self.manifests / f"v{version:04d}.json").write_text(json.dumps(m, indent=2))
         return m
 
-    def accepted_examples(self, sources=("qwen", "dart", "human", "external")) -> list[dict]:
+    def accepted_examples(self, sources=("qwen", "dart", "experience", "human", "external")) -> list[dict]:
         out = []
         for src in sources:
             for f in sorted((self.datasets / src).glob("v*.jsonl")):
