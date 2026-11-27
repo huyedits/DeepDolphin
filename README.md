@@ -222,3 +222,13 @@ deepdolphin learn schedule --policy n_examples --n 50
 
 See [docs/LEARNING.md](docs/LEARNING.md). Promotion is never automatic, and no
 reasoning improvement is claimed without held-out evaluation.
+
+### DART decoder latency
+
+The reported latency regression was a **cold-start measurement artifact**; warm
+latency is unchanged (~139 ms). Length-aware decoding (stop after the L required
+tokens) is an explicit optimisation: **~105 ms (−25%) with identical outputs**,
+configured via `DEEPDOLPHIN_DART_DECODE=length` (default) or `standard`. The
+candidate checkpoint was not promoted; the stable checkpoint is retained. See
+[docs/LATENCY_INVESTIGATION.md](docs/LATENCY_INVESTIGATION.md) and
+`tools/profile_decoder_latency.py`.

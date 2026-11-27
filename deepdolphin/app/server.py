@@ -36,7 +36,8 @@ def get_state() -> dict:
         s = AppSettings.load()
         db = open_db(s.db_url)
         qwen = QwenEngine(s)
-        dart = DARTTool(s.resolve_dart_dir(), device="cuda" if s.device == "auto" else s.device)
+        dart = DARTTool(s.resolve_dart_dir(), device="cuda" if s.device == "auto" else s.device,
+                        decode_mode=s.dart_decode)
         learning = LearningStore(db)
         _STATE = {"settings": s, "db": db, "qwen": qwen, "dart": dart, "learning": learning,
                   "chat": ChatService(s, db, qwen, dart, learning)}

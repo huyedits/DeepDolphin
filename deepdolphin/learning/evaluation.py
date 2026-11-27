@@ -31,7 +31,7 @@ def protected_suite(path: str = "protected/regression.json", n: int = 30):
     return tasks
 
 
-def _run_suite(dart_dir, decoder_path, suite, device="cuda", warmup: int = 3):
+def _run_suite(dart_dir, decoder_path, suite, device="cuda", warmup: int = 3, decode_mode: str = "standard"):
     import torch
     torch.manual_seed(1234)                 # deterministic diffusion sampling for fair comparison
     M, S, D, base, sim, judge = load_pipeline(dart_dir, device=device, decoder_path=decoder_path)
@@ -43,13 +43,24 @@ def _run_suite(dart_dir, decoder_path, suite, device="cuda", warmup: int = 3):
             ids += [D.OP_TOK[str(sym)], int(v)]
         problem = torch.tensor([ids], device=device)
         pmask = problem == D.PAD
+        L = len(t["problem"]["ops"])
         t0 = time.monotonic()
         with torch.no_grad():
-            ys, traj, score = S.generate_with_sim(base, sim, judge, problem, pmask,
-                                                  rounds=6, energy_scale=3.0)
+            if decode_mode == "length":
+                # stop after the L required output tokens (no truncation; outputs preserved)
+                mem = base.encode_problem(problem, pmask)
+                z, _ = base.sample_thoughts(mem, pmask, 1)
+                traj = sim.rollout(mem, pmask, base.emb, problem[:, 1])
+                with torch.enable_grad():
+                    zg, _ = S.guided_refine(base, judge, mem, pmask, z, base.emb(traj),
+                                            rounds=6, scale=0.0, energy_scale=3.0, tau=0.9)
+                ys = S.decode_with_thoughts(base, problem, zg,
+                                            torch.zeros(1, 14, dtype=torch.bool, device=device), L)
+            else:
+                ys, traj, score = S.generate_with_sim(base, sim, judge, problem, pmask,
+                                                      rounds=6, energy_scale=3.0)
         if idx >= warmup:                    # discard CUDA/kernel warmup samples
             lat.append((time.monotonic() - t0) * 1000)
-        L = len(t["problem"]["ops"])
         ok = ys[0, :L].tolist() == t["expected_steps"]
         per[t["difficulty"]][0] += int(ok); per[t["difficulty"]][1] += 1
     total_ok = sum(v[0] for v in per.values()); total_n = sum(v[1] for v in per.values())
@@ -59,9 +70,10 @@ def _run_suite(dart_dir, decoder_path, suite, device="cuda", warmup: int = 3):
 
 
 def run_evaluation(dart_dir, candidate_path, stable_path, suite, device="cuda",
-                   threshold: float = 0.05, max_latency_increase: float = 0.5):
-    cand = _run_suite(dart_dir, candidate_path, suite, device)
-    stable = _run_suite(dart_dir, stable_path, suite, device)
+                   threshold: float = 0.05, max_latency_increase: float = 0.5,
+                   decode_mode: str = "standard"):
+    cand = _run_suite(dart_dir, candidate_path, suite, device, decode_mode=decode_mode)
+    stable = _run_suite(dart_dir, stable_path, suite, device, decode_mode=decode_mode)
     regressions = [c for c in CATEGORIES
                    if stable["per_category"].get(c) is not None and cand["per_category"].get(c) is not None
                    and cand["per_category"][c] < stable["per_category"][c] - threshold]

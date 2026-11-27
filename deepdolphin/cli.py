@@ -280,7 +280,7 @@ def cmd_learn(args) -> int:
         if args.component == "dart_decoder":
             stable = promotion.current_stable(work, args.component)
             ev = evaluation.run_evaluation(s.resolve_dart_dir(), res.candidate_path, stable, suite,
-                                           threshold=args.threshold)
+                                           threshold=args.threshold, decode_mode=args.decode)
             lstore.update_candidate(cand["id"], metrics=ev, status="evaluated")
         else:
             ev = {"passed": None, "note": "automatic evaluation not implemented for this component; "
@@ -298,7 +298,7 @@ def cmd_learn(args) -> int:
         if not cand:
             print("candidate not found"); return 2
         ev = evaluation.run_evaluation(s.resolve_dart_dir(), cand["candidate_path"], None, suite,
-                                       threshold=args.threshold)
+                                       threshold=args.threshold, decode_mode=args.decode)
         lstore.update_candidate(args.candidate, metrics=ev, status="evaluated")
         print(json.dumps(ev, indent=2)); return 0
     if args.action == "promote":
@@ -391,8 +391,10 @@ def main(argv=None) -> int:
     lt.add_argument("--steps", type=int, default=300); lt.add_argument("--batch", type=int, default=32)
     lt.add_argument("--lr", type=float, default=2e-4); lt.add_argument("--seed", type=int, default=0)
     lt.add_argument("--threshold", type=float, default=0.05)
+    lt.add_argument("--decode", choices=["standard", "length"], default="standard")
     le2 = lsub.add_parser("evaluate"); le2.add_argument("--candidate", required=True)
     le2.add_argument("--threshold", type=float, default=0.05)
+    le2.add_argument("--decode", choices=["standard", "length"], default="standard")
     lpr = lsub.add_parser("promote"); lpr.add_argument("--candidate", required=True)
     lpr.add_argument("--approve", action="store_true")
     lrb = lsub.add_parser("rollback"); lrb.add_argument("--component", required=True)

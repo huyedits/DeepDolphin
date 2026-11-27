@@ -29,6 +29,8 @@ class AppSettings:
     dart_dir: str | None = field(default_factory=lambda: os.getenv("DEEPDOLPHIN_DART_DIR") or None)
     dart_repo: str = field(default_factory=lambda: os.getenv("DEEPDOLPHIN_DART_REPO", "HuyEdits/DeepDolphin-DART"))
     dart_enabled: bool = field(default_factory=lambda: os.getenv("DEEPDOLPHIN_DART_ENABLED", "1") == "1")
+    # decode mode: "length" (measured optimisation, outputs preserved) or "standard"
+    dart_decode: str = field(default_factory=lambda: os.getenv("DEEPDOLPHIN_DART_DECODE", "length"))
 
     # App
     db_url: str = field(default_factory=lambda: os.getenv("DEEPDOLPHIN_DB", str(Path.home() / ".deepdolphin" / "app.db")))
