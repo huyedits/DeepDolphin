@@ -1,10 +1,10 @@
 # DeepDolphin
 
-<p align="center"><img src="assets/logo.png" alt="DeepDolphin" width="300"></p>
-
 **Independent multi-instance orchestration for reasoning engines.**
 
-Weights: **[HuyEdits/DeepDolphin-DART](https://huggingface.co/HuyEdits/DeepDolphin-DART)** on Hugging Face.
+Weights: **[DeepDolphin-DART v1.0](https://huggingface.co/HuyEdits/DeepDolphin-DART)** on Hugging Face
+(`safetensors` + `pt`) — a **validated research prototype**, not a finished
+general-purpose reasoning model.
 
 DeepDolphin coordinates multiple reasoning-engine *instances* — concurrent
 execution, shared compute budgets, task decomposition, result aggregation,
@@ -106,9 +106,15 @@ deepdolphin run --engine dart --input '{"start":7,"ops":[["+",3],["*",2]]}'
 The adapter imports the runtime by path (never a hardcoded repository), builds
 the plan-required DART pipeline, and returns `{results, simulation, consistency}`.
 
+Reference weights: **[DeepDolphin-DART v1.0](https://huggingface.co/HuyEdits/DeepDolphin-DART)**
+(`safetensors` recommended, `pt` for compatibility). **DART v1.0 is a validated
+research prototype** scoped to synthetic chain arithmetic — not a general-purpose
+reasoning model, and not for production.
+
 ## Benchmarks (DART engine)
 
-Reference weights: [HuyEdits/DeepDolphin-DART](https://huggingface.co/HuyEdits/DeepDolphin-DART).
+Reference weights: [DeepDolphin-DART v1.0](https://huggingface.co/HuyEdits/DeepDolphin-DART),
+a validated research prototype (not a general-purpose reasoning model).
 Reproduce with `python bench.py` in the model repo (5 seeds, n=256, exact-match).
 
 | band | decoder-only | planner-only | simulator-only | full DART |
