@@ -47,3 +47,51 @@ Per execution: `engine`, `engine_version`, `checkpoint_id` (sha256 prefix),
 - New engine: implement `ReasoningEngine`, register a factory.
 - New backend: implement `Database`, add a URL scheme.
 - New decomposer: provide inputs with `parts`, or subclass the orchestrator.
+---
+
+# Application architecture (conversational DeepDolphin)
+
+Three layers, kept separate:
+
+| layer | responsibility | code |
+|---|---|---|
+| **Qwen3.6-35B-A3B** | natural language, conversation, interpreting requests, generating answers, translating eligible tasks into structured input | `app/qwen.py` |
+| **DART v1.0.0** | chain-arithmetic planning/simulation/evaluation (frozen safetensors) | `app/dart_tool.py` |
+| **DeepDolphin** | entry point, loading, orchestration, chat API/UI, settings, benchmarks, logging | `app/server.py`, `app/chat.py`, `cli.py` |
+
+## Request flow (augmented mode)
+
+```
+user text
+  → Router (deterministic extractor)         app/router.py
+      ├─ not chain arithmetic → Qwen answers alone (dart_used=False)
+      └─ chain arithmetic inside DART envelope
+            → DARTTool.run(task)             app/dart_tool.py
+                 {results, simulation, consistency, checkpoint}
+            → system prompt + authoritative DART result
+            → Qwen streams the explanation (dart_used=True)
+```
+
+The router's decision (and reason) is stored with every assistant message, so the
+UI can show whether DART was actually used. Outside DART's envelope the request
+is never attributed to DART.
+
+## Contract
+
+`DARTTool` accepts only:
+`{"type":"chain_arithmetic","start":0..20,"ops":[["+"|"-"|"*",0..9], ...]}` with
+2–10 steps. Everything else raises `DARTUnsupported` and falls back to Qwen.
+
+## Endpoints
+
+`GET /` UI · `GET /api/health` · `GET /api/metadata` · `GET|POST /api/settings` ·
+`GET|POST /api/conversations` · `GET /api/conversations/{id}` · `POST /api/chat` (SSE).
+
+## Benchmarks
+
+- **Controlled** (`app/bench.py`): identical Qwen for baseline vs augmented,
+  deterministic task suite, JSONL + report + manifest (model revision, DART
+  hashes, versions, hardware, tokens, latency).
+- **Terminal-Bench** (`tbench/adapter.py`): official task/verifier workflow,
+  resumable, Docker-gated. This host has no Docker, so full runs are blocked;
+  `validate` performs the schema/environment check instead of faking results.

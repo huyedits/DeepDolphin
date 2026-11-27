@@ -1,0 +1,1 @@
+"""Multi-source synthetic training-data generation with independent verification."""

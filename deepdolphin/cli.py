@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 from .config import Settings
 from .db import open_db
@@ -158,6 +159,64 @@ def cmd_tbench(args) -> int:
     return 2
 
 
+def cmd_data(args) -> int:
+    from .app.settings import AppSettings
+    from .data.store import DatasetStore
+    s = AppSettings.load(args.config)
+    root = os.getenv("DEEPDOLPHIN_DATA", str(Path.home() / ".deepdolphin" / "data"))
+    store = DatasetStore(root, dedup_threshold=args.dedup)
+
+    if args.action == "stats":
+        print(json.dumps(store.stats(), indent=2)); return 0
+    if args.action == "approve":
+        p = Path(args.out) / "candidates" / f"{args.cycle_id}.json"
+        if not p.exists():
+            print(f"no candidate {args.cycle_id}"); return 2
+        rec = json.loads(p.read_text()); rec["approved"] = True; rec["reviewed_by"] = "human"
+        p.write_text(json.dumps(rec, indent=2)); print(json.dumps(rec, indent=2)); return 0
+
+    def dart():
+        from .app.dart_tool import DARTTool
+        return DARTTool(s.resolve_dart_dir(), device="cuda" if s.device == "auto" else s.device)
+
+    def qwen():
+        from .app.qwen import QwenEngine
+        q = QwenEngine(s); q.load(); return q
+
+    if args.action == "generate":
+        if args.source == "dart":
+            from .data.generators import DARTGenerator
+            exs = DARTGenerator(dart()).generate(args.n, args.domain, args.difficulty, args.seed)
+        elif args.source == "qwen":
+            from .data.generators import QwenGenerator
+            exs = QwenGenerator(qwen()).generate(args.n, args.domain, args.difficulty, args.seed)
+        else:
+            print("source must be dart or qwen"); return 2
+        for ex in exs:
+            store.add(ex)
+        print(json.dumps(store.stats(), indent=2)); return 0
+
+    if args.action == "challenge":
+        from .data.adversarial import run_challenges
+        recs = run_challenges(store, qwen(), dart(), n=args.n, seed=args.seed, difficulty=args.difficulty)
+        print(json.dumps(recs, indent=2)); return 0
+
+    if args.action == "cycle":
+        from .data.cycle import run_cycle
+        rep = run_cycle(store, dart(), qwen() if args.n_qwen else None,
+                        domain=args.domain, n_dart=args.n_dart, n_qwen=args.n_qwen,
+                        difficulty=args.difficulty, weakness=args.weakness, seed=args.seed,
+                        train=args.train, approve=args.approve, out_dir=args.out)
+        print(json.dumps({k: rep[k] for k in ("cycle_id", "generated", "accepted", "rejected",
+                                               "disputed", "dataset_version", "approval")}, indent=2))
+        return 0
+
+    if args.action == "train":
+        from .data.train import train_on_store
+        print(json.dumps(train_on_store(store, seed=args.seed, epochs=args.epochs), indent=2)); return 0
+    return 2
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="deepdolphin", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -182,6 +241,27 @@ def main(argv=None) -> int:
     tb = sub.add_parser("tbench"); tb.add_argument("--tasks", required=True)
     tsub = tb.add_subparsers(dest="action", required=True)
     tsub.add_parser("validate")
+
+    d = sub.add_parser("data")
+    d.add_argument("--config"); d.add_argument("--dedup", type=float, default=0.9)
+    dsub = d.add_subparsers(dest="action", required=True)
+    dsub.add_parser("stats")
+    dg = dsub.add_parser("generate"); dg.add_argument("--source", choices=["dart", "qwen"], required=True)
+    dg.add_argument("--domain", default="arithmetic_chain"); dg.add_argument("--n", type=int, default=5)
+    dg.add_argument("--difficulty", default="medium"); dg.add_argument("--seed", type=int, default=0)
+    dc = dsub.add_parser("challenge"); dc.add_argument("--n", type=int, default=3)
+    dc.add_argument("--difficulty", default="medium"); dc.add_argument("--seed", type=int, default=0)
+    dcy = dsub.add_parser("cycle"); dcy.add_argument("--domain", default="arithmetic_chain")
+    dcy.add_argument("--n-dart", type=int, default=10); dcy.add_argument("--n-qwen", type=int, default=0)
+    dcy.add_argument("--difficulty", default="medium"); dcy.add_argument("--seed", type=int, default=0)
+    dcy.add_argument("--weakness", default="long chains (7-10 steps)")
+    dcy.add_argument("--train", action="store_true")
+    dcy.add_argument("--approve", choices=["manual", "auto"], default="manual")
+    dcy.add_argument("--out", default="cycle_reports")
+    dt = dsub.add_parser("train"); dt.add_argument("--seed", type=int, default=0)
+    dt.add_argument("--epochs", type=int, default=12)
+    da = dsub.add_parser("approve"); da.add_argument("--cycle-id", required=True)
+    da.add_argument("--out", default="cycle_reports")
 
     args = p.parse_args(argv)
     if args.cmd == "init":
@@ -213,6 +293,8 @@ def main(argv=None) -> int:
         return cmd_bench(args)
     if args.cmd == "tbench":
         return cmd_tbench(args)
+    if args.cmd == "data":
+        return cmd_data(args)
     return 2
 
 

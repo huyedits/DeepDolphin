@@ -189,3 +189,18 @@ PostgreSQL).
 ## License
 
 Apache-2.0. See `LICENSE`.
+
+## Synthetic training data (multi-source)
+
+Qwen and DeepDolphin can both generate training data; **every example must pass an
+independent deterministic verifier** (oracle / executable executor) before it is
+accepted. Unverifiable examples are quarantined, duplicates are rejected by
+problem structure, and a protected hash set blocks leakage.
+
+```bash
+deepdolphin data cycle --n-dart 20 --n-qwen 2 --difficulty medium --train --approve auto
+deepdolphin data stats
+```
+
+See [docs/DATA.md](docs/DATA.md). No reasoning improvement is claimed; the training
+step demonstrates the reproducible data→train loop only.

@@ -1,0 +1,13 @@
+{
+  "timestamp": "20261127T230444Z",
+  "seed": 12,
+  "epochs": 12,
+  "lr": 0.003,
+  "device": "cpu",
+  "dataset_version": 4,
+  "n_train": 48,
+  "n_val": 11,
+  "train_acc": 1.0,
+  "val_acc": 0.18181818181818182,
+  "note": "pipeline demonstration on verified synthetic data; not a reasoning claim"
+}
