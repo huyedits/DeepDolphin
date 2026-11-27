@@ -1,7 +1,5 @@
 # DeepDolphin
 
-<p align="center"><img src="assets/logo.png" alt="DeepDolphin" width="300"></p>
-
 **Independent multi-instance orchestration for reasoning engines.**
 
 Weights: **[HuyEdits/DeepDolphin-DART](https://huggingface.co/HuyEdits/DeepDolphin-DART)** on Hugging Face.
