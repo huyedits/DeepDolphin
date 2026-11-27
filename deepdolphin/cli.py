@@ -261,9 +261,16 @@ def cmd_learn(args) -> int:
     if args.action == "dataset":
         from .learning.dataset import build_from_experiences
         print(json.dumps(build_from_experiences(lstore, dstore), indent=2)); return 0
-    if args.action == "train":
-        from .learning import evaluation, promotion, trainers
+    if args.action == "selfcheck":
+        from .learning import evaluation, selfcheck
         suite = evaluation.protected_suite(str(Path(work) / "protected" / "regression.json"))
+        print(json.dumps(selfcheck.selfcheck_suite(suite), indent=2)); return 0
+    if args.action == "train":
+        from .learning import evaluation, promotion, trainers, selfcheck
+        suite = evaluation.protected_suite(str(Path(work) / "protected" / "regression.json"))
+        sc = selfcheck.selfcheck_suite(suite)                  # validate the benchmark itself
+        if not sc["ok"]:
+            print(json.dumps({"ok": False, "selfcheck": sc}, indent=2)); return 1
         dstore.set_protected([t["question"] for t in suite])   # keep regression out of training
         examples = dstore.accepted_examples()
         try:
@@ -289,7 +296,7 @@ def cmd_learn(args) -> int:
         lstore.record_experiment(cand["id"], dstore.current_version(), res.config,
                                  _hardware(), res.seconds, ev, "pending approval")
         print(json.dumps({"candidate_id": cand["id"], "component": args.component,
-                          "seconds": res.seconds, "evaluation": ev}, indent=2))
+                          "seconds": res.seconds, "selfcheck": sc, "evaluation": ev}, indent=2))
         return 0
     if args.action == "evaluate":
         from .learning import evaluation
@@ -387,14 +394,17 @@ def main(argv=None) -> int:
     lm.add_argument("--confidence", type=float, default=1.0); lm.add_argument("--unapproved", action="store_true")
     lm.add_argument("--query"); lm.add_argument("--k", type=int, default=5); lm.add_argument("--id")
     lsub.add_parser("dataset")
+    lsub.add_parser("selfcheck")
     lt = lsub.add_parser("train"); lt.add_argument("--component", required=True)
     lt.add_argument("--steps", type=int, default=300); lt.add_argument("--batch", type=int, default=32)
     lt.add_argument("--lr", type=float, default=2e-4); lt.add_argument("--seed", type=int, default=0)
     lt.add_argument("--threshold", type=float, default=0.05)
-    lt.add_argument("--decode", choices=["standard", "length"], default="standard")
+    lt.add_argument("--decode", choices=["standard", "length"], default="length",
+                    help="length = the mode the app serves (Symbio lesson: benchmark what ships)")
     le2 = lsub.add_parser("evaluate"); le2.add_argument("--candidate", required=True)
     le2.add_argument("--threshold", type=float, default=0.05)
-    le2.add_argument("--decode", choices=["standard", "length"], default="standard")
+    le2.add_argument("--decode", choices=["standard", "length"], default="length",
+                     help="length = the mode the app serves (Symbio lesson: benchmark what ships)")
     lpr = lsub.add_parser("promote"); lpr.add_argument("--candidate", required=True)
     lpr.add_argument("--approve", action="store_true")
     lrb = lsub.add_parser("rollback"); lrb.add_argument("--component", required=True)

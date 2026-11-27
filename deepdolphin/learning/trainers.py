@@ -15,6 +15,7 @@ from pathlib import Path
 import torch
 
 from .dart_runtime import load_pipeline
+from .lora import encode, lora_target_modules
 
 
 @dataclass
@@ -114,9 +115,11 @@ class DartDecoderTrainer:
 class QwenAdapterTrainer:
     component = "qwen_adapter"
 
-    def __init__(self, model_id: str, revision: str | None = None):
+    def __init__(self, model_id: str, revision: str | None = None,
+                 lora_keys: str = "self_attn.q_proj,self_attn.v_proj"):
         self.model_id = model_id
         self.revision = revision
+        self.lora_keys = lora_keys
 
     def train(self, examples, out_dir: str, steps: int = 10, batch: int = 1, lr: float = 1e-4,
               seed: int = 0, device: str = "cuda") -> TrainResult:
@@ -135,7 +138,7 @@ class QwenAdapterTrainer:
                                                      device_map=device, trust_remote_code=True,
                                                      revision=self.revision)
         cfg = LoraConfig(r=8, lora_alpha=16, lora_dropout=0.0, bias="none",
-                         target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM")
+                         target_modules=lora_target_modules(self.lora_keys), task_type="CAUSAL_LM")
         model = get_peft_model(model, cfg)
         model.train()
         opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
@@ -145,12 +148,11 @@ class QwenAdapterTrainer:
             answer = str(e["candidate"]["final"])
             msgs = [{"role": "user", "content": prompt + "\nEnd with 'The final answer is: <number>'."}]
             text = tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False)
-            full = text + answer
-            enc = tok(full, return_tensors="pt").to(device)
-            labels = enc["input_ids"].clone()
-            plen = tok(text, return_tensors="pt")["input_ids"].shape[-1]
-            labels[:, :plen] = -100
-            out = model(**enc, labels=labels)
+            enc = encode(text + answer, tok, max_len=512, mask_prompt=True)
+            ids = torch.tensor([enc["input_ids"]], device=device)
+            attn = torch.tensor([enc["attention_mask"]], device=device)
+            labels = torch.tensor([enc["labels"]], device=device)
+            out = model(input_ids=ids, attention_mask=attn, labels=labels)
             opt.zero_grad(set_to_none=True); out.loss.backward(); opt.step()
         outdir = Path(out_dir) / "checkpoints" / "qwen_adapter"
         outdir.mkdir(parents=True, exist_ok=True)

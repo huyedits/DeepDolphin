@@ -102,3 +102,14 @@ Candidate metrics are stored with the candidate.
 
 **Not claimed:** improved reasoning. The only measured tradeoff was
 accuracy-vs-latency, and the gate rejected it.
+## Reused from Symbio (vetted patterns)
+
+| Symbio source | What was taken | Why it matters here |
+|---|---|---|
+| `symbio/cuda_lora.py` | `lora_target_modules()` (bare peft names, MLX paths still work) and prompt-masked `encode()` that can never mask a whole row | a fully-masked row trains on nothing and can produce a NaN loss |
+| `bench/harness.py` | gold/null self-check before trusting a suite (reference answers ~100%, degenerate answers ~0%) | a broken or leaky checker is caught without running a model |
+| `bench/harness.py` | grade the mode the product actually serves | the CLI now defaults to `--decode length`, matching `DEEPDOLPHIN_DART_DECODE=length`; `standard` remains available for comparison |
+| `symbio/learn.py` | correction signals are user feedback, not verification | kept in the separate `feedback_*` columns; never training truth |
+
+`learn train` runs the self-check first and aborts on a broken suite. The check
+recomputes answers from the deterministic oracle and never trusts stored ones.
