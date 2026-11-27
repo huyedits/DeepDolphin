@@ -1,6 +1,10 @@
 # DeepDolphin
 
+<p align="center"><img src="assets/logo.png" alt="DeepDolphin" width="300"></p>
+
 **Independent multi-instance orchestration for reasoning engines.**
+
+Weights: **[HuyEdits/DeepDolphin-DART](https://huggingface.co/HuyEdits/DeepDolphin-DART)** on Hugging Face.
 
 DeepDolphin coordinates multiple reasoning-engine *instances* — concurrent
 execution, shared compute budgets, task decomposition, result aggregation,
@@ -101,6 +105,21 @@ deepdolphin run --engine dart --input '{"start":7,"ops":[["+",3],["*",2]]}'
 
 The adapter imports the runtime by path (never a hardcoded repository), builds
 the plan-required DART pipeline, and returns `{results, simulation, consistency}`.
+
+## Benchmarks (DART engine)
+
+Reference weights: [HuyEdits/DeepDolphin-DART](https://huggingface.co/HuyEdits/DeepDolphin-DART).
+Reproduce with `python bench.py` in the model repo (5 seeds, n=256, exact-match).
+
+| band | decoder-only | planner-only | simulator-only | full DART |
+|---|---|---|---|---|
+| ID 2–10 | 0.000 | 0.003 | 0.849 ± 0.024 | **0.801 ± 0.020** |
+| OOD 11–14 | 0.000 | 0.000 | 0.019 ± 0.007 | 0.013 ± 0.004 |
+
+In-distribution, the world model is the primary reasoner (0.849) and the decoder
+is a faithful plan-copier (oracle plan-copy 1.000). Length extrapolation to
+11–14 fails (per-sample exact trajectory 0.039) — an open problem, not a solved
+one. Full per-length and plan-variant results are in the model card.
 
 ## Tests
 
