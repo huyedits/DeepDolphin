@@ -127,6 +127,20 @@ is a faithful plan-copier (oracle plan-copy 1.000). Length extrapolation to
 11–14 fails (per-sample exact trajectory 0.039) — an open problem, not a solved
 one. Full per-length and plan-variant results are in the model card.
 
+## Framework benchmark
+
+Orchestration scaling from the terminal (`python tools/bench_orchestrator.py`):
+200 subtasks, mock engine with 5 ms latency, **including all DB writes**.
+
+| concurrency | wall (s) | subtasks/s | efficiency |
+|---|---|---|---|
+| 1 | 1.045 | 191.3 | 96% |
+| 2 | 0.527 | 379.2 | 95% |
+| 4 | 0.272 | 734.0 | 92% |
+| 8 | 0.139 | 1442.2 | 90% |
+
+Near-linear scaling; full output in `tools/BENCH_ORCHESTRATOR.md`.
+
 ## Tests
 
 ```bash

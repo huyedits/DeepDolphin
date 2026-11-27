@@ -112,3 +112,11 @@ def test_persistence_of_run(tmp_path):
     assert execs[0]["input_hash"] and execs[0]["config_hash"]
     assert orch.db.query("SELECT * FROM resource_usage WHERE execution_id=?", (execs[0]["id"],))
     assert orch.db.query("SELECT * FROM results WHERE task_id=?", (tid,))
+
+def test_many_subtasks_not_capped(tmp_path):
+    # max_instances bounds concurrency, not lifetime executions: 100 subtasks
+    # must all run with max_instances=64.
+    orch = make_orch(tmp_path, max_concurrency=4, max_instances=64)
+    parts = [{"op": "echo", "value": i} for i in range(100)]
+    out = orch.run("many", {"parts": parts}, engine="mock")
+    assert out["ok"] and out["output"]["n"] == 100

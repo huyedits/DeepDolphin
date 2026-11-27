@@ -83,7 +83,7 @@ class Orchestrator:
                                               self.config.budget_wall_s)
         self._cancels: dict[str, threading.Event] = {}
         self._guards = threading.Lock()
-        self._instances_created = 0
+        self._active_instances = 0
 
     # -- registration --------------------------------------------------------
     def register_engine(self, name: str, factory: Callable[[], ReasoningEngine]) -> None:
@@ -187,13 +187,25 @@ class Orchestrator:
     # -- internals -----------------------------------------------------------
     def _execute_subtask(self, task_id, subtask_id, name, sin, engine_name,
                          config, depth, deadline, cancel) -> dict:
+        # max_instances bounds *concurrent* instances, not lifetime executions
+        with self._guards:
+            self._active_instances += 1
+            over = self._active_instances > self.config.max_instances
+            if over:
+                self._active_instances -= 1
+        if over:
+            raise RecursionGuardError(f"max_instances {self.config.max_instances} exceeded")
+        try:
+            return self._execute_subtask_inner(task_id, subtask_id, name, sin, engine_name,
+                                              config, depth, deadline, cancel)
+        finally:
+            with self._guards:
+                self._active_instances -= 1
+
+    def _execute_subtask_inner(self, task_id, subtask_id, name, sin, engine_name,
+                               config, depth, deadline, cancel) -> dict:
         ctx = ExecutionContext(instance_id=uuid.uuid4().hex, task_id=task_id, depth=depth,
                                deadline=deadline, cancel=cancel, budget=self.budget, config=config)
-        with self._guards:
-            self._instances_created += 1
-            if self._instances_created > self.config.max_instances:
-                raise RecursionGuardError(
-                    f"max_instances {self.config.max_instances} exceeded")
         engine = self.registry.create(engine_name)          # fresh instance (isolation)
         desc = engine.describe()
         spec = TaskSpec(id=subtask_id, name=name, input=sin, config=config,
