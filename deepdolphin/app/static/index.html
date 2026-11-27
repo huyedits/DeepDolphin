@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DeepDolphin</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="brand">DeepDolphin</div>
+      <button id="new-chat">+ New chat</button>
+      <div id="conv-list" class="conv-list"></div>
+      <div class="meta" id="meta"></div>
+    </aside>
+
+    <main id="main">
+      <header>
+        <div class="mode">
+          <label><input type="radio" name="mode" value="baseline" /> Baseline (Qwen)</label>
+          <label><input type="radio" name="mode" value="augmented" checked /> Augmented (+DART)</label>
+        </div>
+        <div id="status" class="status">checking…</div>
+      </header>
+
+      <section id="messages"></section>
+
+      <form id="composer">
+        <textarea id="input" rows="2" placeholder="Ask anything… e.g. “start 7 + 3 * 2 - 4”"></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+      <div id="error" class="error hidden"></div>
+    </main>
+
+    <aside id="inspector">
+      <h3>DART inspector</h3>
+      <div id="dart-badge" class="badge off">not used</div>
+      <pre id="dart-out">—</pre>
+      <h3>Settings</h3>
+      <label>Max new tokens <input id="set-max" type="number" min="16" max="4096" /></label>
+      <label>Temperature <input id="set-temp" type="number" step="0.1" min="0" max="2" /></label>
+      <label><input id="set-thinking" type="checkbox" /> thinking mode</label>
+      <button id="save-settings">Save</button>
+      <div id="save-note" class="note"></div>
+    </aside>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

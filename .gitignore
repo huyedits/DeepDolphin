@@ -9,3 +9,5 @@ dist/
 *.db-shm
 .pytest_cache/
 .deepdolphin/
+# transient benchmark runs
+bench_runs/

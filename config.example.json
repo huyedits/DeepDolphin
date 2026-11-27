@@ -1,0 +1,14 @@
+{
+  "qwen_model": "Qwen/Qwen3.6-35B-A3B",
+  "qwen_revision": null,
+  "device": "auto",
+  "dtype": "bfloat16",
+  "max_new_tokens": 512,
+  "temperature": 0.7,
+  "thinking": false,
+  "dart_enabled": true,
+  "dart_repo": "HuyEdits/DeepDolphin-DART",
+  "default_mode": "augmented",
+  "host": "127.0.0.1",
+  "port": 7860
+}

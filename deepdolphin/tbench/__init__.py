@@ -1,0 +1,1 @@
+"""Terminal-Bench integration (official workflow adapter)."""

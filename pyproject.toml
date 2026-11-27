@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepdolphin"
-version = "0.1.0"
+version = "0.2.0"
 description = "Independent multi-instance orchestration framework for reasoning-engine instances."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -18,9 +18,15 @@ keywords = ["orchestration", "reasoning", "multi-instance", "dart", "agents"]
 dependencies = []
 
 [project.optional-dependencies]
-dart = ["torch>=2.2"]          # the DART adapter imports a DART runtime lazily
+app = ["fastapi>=0.100", "uvicorn>=0.20", "transformers>=4.40", "safetensors>=0.4",
+       "huggingface_hub>=0.23"]
+dart = ["torch>=2.2", "safetensors>=0.4"]          # the DART adapter imports a runtime lazily
 postgres = ["psycopg2-binary>=2.9"]
+tbench = ["pyyaml>=6"]
 dev = ["pytest>=8.0"]
+
+[tool.setuptools.package-data]
+deepdolphin = ["app/static/*"]
 
 [project.scripts]
 deepdolphin = "deepdolphin.cli:main"

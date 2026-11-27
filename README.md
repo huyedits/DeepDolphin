@@ -6,6 +6,30 @@ Weights: **[DeepDolphin-DART v1.0](https://huggingface.co/HuyEdits/DeepDolphin-D
 (`safetensors` + `pt`) — a **validated research prototype**, not a finished
 general-purpose reasoning model.
 
+## Application — chat with it
+
+DeepDolphin is also a local conversational app: **Qwen3.6-35B-A3B** for language,
+**DART v1.0.0** for validated chain arithmetic, and DeepDolphin for orchestration.
+
+```bash
+pip install -e ".[app]"
+deepdolphin download-models      # Qwen (~70 GB) + DART (~0.4 GB)
+deepdolphin doctor               # hardware / model / DART readiness
+deepdolphin serve                # http://127.0.0.1:7860
+```
+
+- **Baseline (Qwen)** and **Augmented (+DART)** modes.
+- Streaming chat, persistent history, settings, and a **DART inspector** showing
+  whether DART actually ran and its structured output.
+- The app reports its own identity/versions from metadata, not from the model's
+  guesses.
+- Docs: [quick start](docs/QUICKSTART.md) · [troubleshooting](docs/TROUBLESHOOTING.md).
+
+**Honest scope.** DART handles only chain arithmetic (start 0–20, operands 0–9,
+2–10 steps). Requests outside that envelope are answered by Qwen alone and are
+never attributed to DART. Terminal-Bench integration is scaffolded and refuses
+to run without Docker; DART is not expected to improve shell-task benchmarks.
+
 DeepDolphin coordinates multiple reasoning-engine *instances* — concurrent
 execution, shared compute budgets, task decomposition, result aggregation,
 cancellation/timeouts, and full execution provenance — behind one stable

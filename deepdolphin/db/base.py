@@ -125,6 +125,23 @@ SCHEMA: list[str] = [
         payload_json TEXT,
         created_at TEXT NOT NULL
     )""",
+    """CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY,
+        title TEXT,
+        mode TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS chat_messages (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT,
+        meta_json TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(conversation_id) REFERENCES conversations(id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_chat_messages_conv ON chat_messages(conversation_id)",
     "CREATE INDEX IF NOT EXISTS idx_tasks_root ON tasks(root_id)",
     "CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status)",
     "CREATE INDEX IF NOT EXISTS idx_subtasks_task ON subtasks(task_id)",
