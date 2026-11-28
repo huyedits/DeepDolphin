@@ -25,15 +25,22 @@ def test_no_symbio_references():
 
 def test_core_imports_without_optional_deps():
     # Importing the core must not require torch, psycopg2, or any DART module.
-    import importlib
-    import deepdolphin
-    from deepdolphin.engines import default_registry
-    assert deepdolphin.__version__
-    reg = default_registry()
-    assert "mock" in reg.names()
-    # ensure importing the core did not pull in torch
+    # Checked in a fresh interpreter: other test modules legitimately import
+    # torch during collection, so an in-process sys.modules check is meaningless.
+    import os
+    import subprocess
     import sys
-    assert "torch" not in sys.modules, "core import must not require torch"
+
+    code = (
+        "import sys, deepdolphin\n"
+        "from deepdolphin.engines import default_registry\n"
+        "assert deepdolphin.__version__\n"
+        "assert 'mock' in default_registry().names()\n"
+        "assert 'torch' not in sys.modules, 'core import must not require torch'\n"
+    )
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(PKG.parent)
+    subprocess.run([sys.executable, "-c", code], check=True, env=env)
 
 
 def test_dart_is_optional_and_path_based():

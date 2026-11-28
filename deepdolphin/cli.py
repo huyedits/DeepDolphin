@@ -333,6 +333,42 @@ def _hardware() -> dict:
     return {"gpu": None}
 
 
+def cmd_scenes(args) -> int:
+    from .scenes import benchmark, generator, model
+    if args.scene_action == "sample":
+        t = generator.make_task(args.seed, args.difficulty, args.compositional)
+        generator.validate(t)
+        print(generator.sample_text(t))
+        print(f"fingerprint={t['fingerprint']} oracle={generator.oracle_answer(t)}")
+        return 0
+    if args.scene_action == "oracle":
+        print(json.dumps(benchmark.oracle_selfcheck(args.n, args.seed), indent=2)); return 0
+    if args.scene_action == "train":
+        res = model.train(examples=args.examples, epochs=args.epochs, batch=args.batch,
+                          lr=args.lr, seed=args.seed, out=args.out, device=args.device,
+                          d=args.d, layers=args.layers, amp=args.amp, val_n=args.val_n)
+        print(json.dumps({k: res[k] for k in ("path", "params", "seconds", "val")}, indent=2))
+        return 0
+    if args.scene_action == "qwen":
+        from .scenes import qwen_eval
+        rep = qwen_eval.run(model_id=args.model_id, n_per_difficulty=args.n,
+                            compositional_n=args.compositional_n, seed=args.seed,
+                            device=args.device, out=args.out,
+                            max_new_tokens=args.max_new_tokens)
+        print(json.dumps({k: rep[k] for k in ("main", "compositional", "contamination",
+                                              "baselines", "model", "files")}, indent=2))
+        return 0
+    if args.scene_action == "bench":
+        rep = benchmark.run(model_path=args.model, n_per_difficulty=args.n,
+                            compositional_n=args.compositional_n, probe_n=args.probe_n,
+                            seed=args.seed, device=args.device, out=args.out)
+        print(json.dumps({k: rep[k] for k in
+                          ("main", "compositional", "memorisation_probe", "contamination",
+                           "baselines", "files")}, indent=2))
+        return 0
+    return 2
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="deepdolphin", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -412,6 +448,36 @@ def main(argv=None) -> int:
     ls.add_argument("--n", type=int, default=50); ls.add_argument("--hours", type=float, default=24)
     ls.add_argument("--target", type=float, default=0.9)
 
+    sc = sub.add_parser("scenes", help="procedural object/scene reasoning (non-DART)")
+    ssub = sc.add_subparsers(dest="scene_action", required=True)
+    ss = ssub.add_parser("sample"); ss.add_argument("--seed", type=int, default=0)
+    ss.add_argument("--difficulty", choices=["easy", "medium", "hard"], default="medium")
+    ss.add_argument("--compositional", action="store_true")
+    so = ssub.add_parser("oracle"); so.add_argument("--n", type=int, default=100)
+    so.add_argument("--seed", type=int, default=7)
+    st = ssub.add_parser("train")
+    st.add_argument("--examples", type=int, default=16000); st.add_argument("--epochs", type=int, default=12)
+    st.add_argument("--batch", type=int, default=64); st.add_argument("--lr", type=float, default=3e-4)
+    st.add_argument("--d", type=int, default=192); st.add_argument("--layers", type=int, default=4)
+    st.add_argument("--seed", type=int, default=0); st.add_argument("--device", default="cuda")
+    st.add_argument("--amp", action="store_true", help="bf16 autocast (recommended for ~1B)")
+    st.add_argument("--val-n", type=int, default=300)
+    st.add_argument("--out", default="bench_runs/scenes/model")
+    sb = ssub.add_parser("bench")
+    sb.add_argument("--model", default=None); sb.add_argument("--n", type=int, default=40)
+    sb.add_argument("--compositional-n", type=int, default=40)
+    sb.add_argument("--probe-n", type=int, default=60)
+    sb.add_argument("--seed", type=int, default=None,
+                    help="omit for a fresh OS-entropy draw in the reserved eval band")
+    sb.add_argument("--device", default="cuda")
+    sb.add_argument("--out", default="bench_runs/scenes")
+    sq = ssub.add_parser("qwen", help="zero-shot full Qwen on the scene suite")
+    sq.add_argument("--model-id", default="Qwen/Qwen3.6-35B-A3B")
+    sq.add_argument("--n", type=int, default=60); sq.add_argument("--compositional-n", type=int, default=60)
+    sq.add_argument("--seed", type=int, default=424242)
+    sq.add_argument("--device", default="cuda"); sq.add_argument("--out", default="bench_runs/scenes/qwen")
+    sq.add_argument("--max-new-tokens", type=int, default=8)
+
     args = p.parse_args(argv)
     if args.cmd == "init":
         st = Settings(); st.ensure_dirs(); db = open_db(st.db_url); print(f"initialized {st.db_url}"); db.close(); return 0
@@ -446,6 +512,8 @@ def main(argv=None) -> int:
         return cmd_data(args)
     if args.cmd == "learn":
         return cmd_learn(args)
+    if args.cmd == "scenes":
+        return cmd_scenes(args)
     return 2
 
 

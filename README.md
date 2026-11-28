@@ -232,3 +232,19 @@ configured via `DEEPDOLPHIN_DART_DECODE=length` (default) or `standard`. The
 candidate checkpoint was not promoted; the stable checkpoint is retained. See
 [docs/LATENCY_INVESTIGATION.md](docs/LATENCY_INVESTIGATION.md) and
 `tools/profile_decoder_latency.py`.
+
+## Scene reasoning (non-DART)
+
+`deepdolphin scenes` is a separate, from-scratch testbed for object/spatial
+reasoning DART does not cover: grids, object tables, counting, cell lookup,
+nearest object, and relative positions. Answers are deterministic oracle outputs;
+evaluation uses fresh seeds, a memorisation probe, and a contamination check.
+
+On 180 held-out scenes, a 1.86M-parameter model trained on 24k scenes reaches
+**0.722 exact match** (matched random init: 0.000); fresh entropy draws give
+**0.694** and **0.667** (four draws span 0.667–0.728).
+`nearest` remains weak (~0.23). This is a synthetic in-distribution result, not a
+vision or general-reasoning claim, and DART v1.0.0 is untouched.
+
+See [docs/SCENES.md](docs/SCENES.md) for the protocol, results, limitations, and
+reproduction commands.
