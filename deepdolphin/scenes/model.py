@@ -88,13 +88,19 @@ def example_sequence(task: dict) -> list[int]:
 
 
 def make_examples(n: int, band=G.TRAIN_BAND, seed: int = 0, difficulties=("easy", "medium", "hard")):
+    """n scenes with distinct seeds when the band can supply them.
+
+    Drawing with replacement produced ~7% duplicate scenes at n=120k over a 1M
+    band. Sampling without replacement keeps the effective dataset the size it
+    claims to be.
+    """
     rng = random.Random(f"examples:{seed}:{band}:{n}")
     lo, hi = band
-    out = []
-    for _ in range(n):
-        s = rng.randrange(lo, hi + 1)
-        out.append(G.make_task(s, rng.choice(difficulties)))
-    return out
+    if n <= hi - lo + 1:
+        seeds = rng.sample(range(lo, hi + 1), n)
+    else:
+        seeds = [rng.randrange(lo, hi + 1) for _ in range(n)]
+    return [G.make_task(s, rng.choice(difficulties)) for s in seeds]
 
 
 @torch.no_grad()

@@ -248,3 +248,16 @@ vision or general-reasoning claim, and DART v1.0.0 is untouched.
 
 See [docs/SCENES.md](docs/SCENES.md) for the protocol, results, limitations, and
 reproduction commands.
+
+## DART v2 research track
+
+Separate from the frozen v1.0.0. Milestone 1 replaces the fixed 14-slot thought
+canvas with a recurrent latent rollout, then tests lengths 2–10 → 11–40 (the
+exact wall where v1 falls from 0.676 to 0.039). Stages 1–3 (Qwen latent
+alignment, multi-domain verified data, PRM judge) are design-only; see
+[docs/V2.md](docs/V2.md).
+
+```bash
+python -m deepdolphin.v2.latent_rollout train --steps 20000 --out bench_runs/v2
+python -m deepdolphin.v2.latent_rollout eval --ckpt bench_runs/v2/latent_rollout_0.pt --max-len 40
+```

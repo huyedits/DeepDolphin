@@ -395,10 +395,11 @@ records the device.
   `oracle_answer` in the same run and records `protocol.oracle_reverified`; the
   stored answer is never taken on trust. The oracle and generator are separate
   implementations, so this catches drift, though not a shared conceptual bug.
-- **Training draws use replacement.** The 24,000 training draws produced 23,715
-  unique seeds (23,904 unique fingerprints), so ~0.4% of examples were duplicates.
-  That is benign weighting, not contamination, but it is not exactly 24,000
-  distinct scenes.
+- **One checkpoint predates unique sampling.** The 24,000 draws for the 1.86M
+  checkpoint were made with replacement: 23,715 unique seeds (23,904 unique
+  fingerprints), so ~0.4% of its examples were duplicates. `make_examples` now
+  samples distinct seeds, and the 1B run uses 120,000 unique scenes. The earlier
+  duplicates are benign weighting, not contamination.
 
 ## 7. Reproduction and artifacts
 

@@ -67,6 +67,12 @@ def test_loss_labels_are_shifted_to_predict_the_next_token():
     assert labels[0, len(seq) - 1] == -100            # no target beyond the end
 
 
+def test_make_examples_samples_distinct_seeds():
+    ex = M.make_examples(300)
+    assert len({t["seed"] for t in ex}) == 300
+    assert len({t["fingerprint"] for t in ex}) == 300
+
+
 def test_oracle_selfcheck_and_no_contamination():
     sc = benchmark.oracle_selfcheck(n_per_difficulty=20)
     assert sc["ok"] and sc["gold"] == 1.0
