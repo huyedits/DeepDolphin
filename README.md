@@ -1,5 +1,43 @@
 # DeepDolphin
 
+## Install DeepDolphin
+
+**Linux / macOS**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/huyedits/DeepDolphin/main/setup.sh | bash
+```
+
+**Windows (PowerShell)**
+
+```powershell
+iwr -UseB https://raw.githubusercontent.com/huyedits/DeepDolphin/main/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Installs the dependency-free core, fetches the weights, and finishes with a real
+certified repair:
+
+```
+status: solved   consistent: true   certified_minimal: true
+```
+
+Add the PyTorch backend with `... | bash -s -- --full` (Linux/macOS) or
+`install.ps1 -Full` (Windows). MLX is optional and macOS-arm64 only.
+
+- Full guide: [INSTALL.md](INSTALL.md)
+- Platform matrix: [docs/PLATFORMS.md](docs/PLATFORMS.md)
+- Weights: [Hugging Face](https://huggingface.co/datasets/HuyEdits/DeepDolphin-DART)
+
+Then:
+
+```bash
+deepdolphin-ddp repair --file examples/theory.json
+deepdolphin-ddp try --model audit --version v0001 --tasks 4
+deepdolphin-ddp serve --port 8077 --connector mock
+```
+
+
 **Independent multi-instance orchestration for reasoning engines.**
 
 Weights: **[DeepDolphin-DART v1.0](https://huggingface.co/HuyEdits/DeepDolphin-DART)** on Hugging Face
